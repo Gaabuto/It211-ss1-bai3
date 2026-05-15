@@ -1,0 +1,172 @@
+HTTP Status Codes giúp:
+
+Thông báo trạng thái xử lý request cho client
+Giúp frontend/mobile app xử lý logic đúng
+Tăng tính chuẩn RESTful
+Dễ debug và bảo trì hệ thống
+
+Không nên return null vì nó sẽ có khả năng request thành công nhưng không có data
+
+
+Spring Boot mặc định:
+
+Chỉ hỗ trợ JSON tốt với Jackson
+
+Nếu client gửi:
+
+Accept: application/xml
+
+mà project không có:
+
+jackson-dataformat-xml
+
+thì Spring:
+
+Không biết convert Java Object → XML
+Có thể trả:
+406 Not Acceptable
+
+import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlRootElement;
+
+@JacksonXmlRootElement(localName = "item")
+public class Item {
+
+    private Long id;
+
+    private String name;
+
+    private double price;
+
+    public Item() {
+    }
+
+    public Item(Long id, String name, double price) {
+        this.id = id;
+        this.name = name;
+        this.price = price;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    public double getPrice() {
+        return price;
+    }
+
+    public void setPrice(double price) {
+        this.price = price;
+    }
+}
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
+
+@RestController
+@RequestMapping("/api/items")
+public class ItemController {
+
+    private List<Item> items = new ArrayList<>();
+
+    private AtomicLong nextId = new AtomicLong(1);
+
+    @GetMapping("/{id}")
+    public ResponseEntity<Item> getItemById(
+            @PathVariable Long id) {
+
+        Optional<Item> item = items.stream()
+                .filter(i -> i.getId().equals(id))
+                .findFirst();
+
+        return item
+                .map(value -> new ResponseEntity<>(
+                        value,
+                        HttpStatus.OK
+                ))
+                .orElse(new ResponseEntity<>(
+                        HttpStatus.NOT_FOUND
+                ));
+    }
+
+    @PostMapping
+    public ResponseEntity<Item> createItem(
+            @RequestBody Item item) {
+
+        item.setId(nextId.getAndIncrement());
+
+        items.add(item);
+
+        return new ResponseEntity<>(
+                item,
+                HttpStatus.CREATED
+        );
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<Item> updateItem(
+            @PathVariable Long id,
+            @RequestBody Item updatedItem) {
+
+        Optional<Item> existingItem = items.stream()
+                .filter(i -> i.getId().equals(id))
+                .findFirst();
+
+        if (existingItem.isPresent()) {
+
+            Item item = existingItem.get();
+
+            item.setName(updatedItem.getName());
+
+            item.setPrice(updatedItem.getPrice());
+
+            return new ResponseEntity<>(
+                    item,
+                    HttpStatus.OK
+            );
+        }
+
+        return new ResponseEntity<>(
+                HttpStatus.NOT_FOUND
+        );
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteItem(
+            @PathVariable Long id) {
+
+        Optional<Item> existingItem = items.stream()
+                .filter(i -> i.getId().equals(id))
+                .findFirst();
+
+        if (existingItem.isPresent()) {
+
+            items.remove(existingItem.get());
+
+            return new ResponseEntity<>(
+                    HttpStatus.NO_CONTENT
+            );
+        }
+
+        return new ResponseEntity<>(
+                HttpStatus.NOT_FOUND
+        );
+    }
+}
